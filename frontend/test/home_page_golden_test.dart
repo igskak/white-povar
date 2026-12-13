@@ -13,6 +13,7 @@ import 'package:frontend/core/branding/brand_config.dart';
 import 'package:frontend/core/branding/brand_providers.dart';
 import 'package:frontend/core/branding/tenant_bootstrap.dart';
 import 'package:frontend/features/auth/providers/auth_provider.dart';
+import 'package:frontend/features/collections/presentation/pages/collection_list_page.dart';
 import 'package:frontend/features/collections/providers/collection_provider.dart';
 import 'package:frontend/features/home/presentation/pages/home_page.dart';
 import 'package:frontend/features/home/presentation/widgets/home_scene.dart';
@@ -24,6 +25,125 @@ import 'package:frontend/features/recipes/services/cooking_progress_store.dart';
 import 'package:frontend/features/subscription/providers/subscription_provider.dart';
 
 void main() {
+  testWidgets('a slow home request offers an isolated shopping demo',
+      (tester) async {
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(390, 844);
+    await tester.pumpWidget(_homeApp(_HomeFixtureState.loading));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Скласти список'), findsNothing);
+    await tester.pump(const Duration(milliseconds: 1100));
+    expect(find.text('Завантажуємо каталог…'), findsOneWidget);
+    expect(find.text('Повторити'), findsNothing);
+    final open = find.text('Скласти список');
+    await tester.ensureVisible(open);
+    await tester.pumpAndSettle();
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('не рецепт автора'), findsOneWidget);
+    expect(find.textContaining('Паста · 200 г'), findsOneWidget);
+    await tester.tap(find.text('4'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Паста · 400 г'), findsOneWidget);
+    await tester.tap(find.text('Паста'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Паста · 400 г'), findsNothing);
+    expect(find.textContaining('Томати · 600 г'), findsOneWidget);
+    for (final item in ['Томати', 'Пармезан']) {
+      await tester.tap(find.text(item));
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('Усе є вдома!'), findsOneWidget);
+    await tester.tap(find.byTooltip('Закрити приклад'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(open);
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Паста · 200 г'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'a late successful Home response replaces the preview with real recipes',
+      (tester) async {
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(1280, 1000);
+    await tester.pumpWidget(_homeApp(
+      _HomeFixtureState.loading,
+      disableAnimations: true,
+    ));
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(HomePage)),
+      listen: false,
+    );
+    final service = container.read(recipeServiceProvider) as _HomeRecipeService;
+    await tester.pump(const Duration(seconds: 3));
+    expect(find.text('Скласти список'), findsOneWidget);
+    service._loading.complete(_recipes);
+    await tester.pumpAndSettle();
+    expect(find.text('Скласти список'), findsNothing);
+    expect(find.text('Повторити'), findsNothing);
+    expect(find.byKey(const ValueKey('home-editorial-hero-reveal')),
+        findsOneWidget);
+    expect(
+        find.byKey(const ValueKey('recipe-card-hover-home-1')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Home keeps retry and demo available on compact and wide screens',
+      (tester) async {
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    tester.view.devicePixelRatio = 1;
+    for (final width in [390.0, 768.0, 1280.0]) {
+      tester.view.physicalSize = Size(width, 1000);
+      await tester.pumpWidget(_homeApp(_HomeFixtureState.error));
+      await tester.pumpAndSettle();
+      expect(find.text('Каталог тимчасово недоступний'), findsOneWidget);
+      expect(find.text('Скласти список'), findsOneWidget);
+      final retry = find.text('Повторити');
+      await tester.ensureVisible(retry);
+      await tester.pumpAndSettle();
+      await tester.tap(retry);
+      await tester.pumpAndSettle();
+      expect(find.text('Повторити'), findsOneWidget);
+      expect(tester.takeException(), isNull, reason: 'width: $width');
+    }
+  });
+
+  testWidgets('collections restore the live catalogue when retry succeeds',
+      (tester) async {
+    var requests = 0;
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        tenantBootstrapProvider.overrideWithValue(_bootstrap),
+        collectionListProvider.overrideWith((_) async {
+          if (++requests == 1) throw Exception('offline');
+          return const [];
+        }),
+      ],
+      child: MaterialApp(
+        theme: AppThemeV2.light(_brandConfig),
+        home: const CollectionListPage(),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Скласти список'), findsOneWidget);
+    await tester.tap(find.text('Повторити'));
+    await tester.pumpAndSettle();
+    expect(requests, 2);
+    expect(find.text('Колекції готуються'), findsOneWidget);
+    expect(find.text('Скласти список'), findsNothing);
+    await tester.pump(const Duration(seconds: 3));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Home state goldens at handoff breakpoints', (tester) async {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);

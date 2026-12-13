@@ -9,6 +9,7 @@ import '../../../../core/branding/brand_providers.dart';
 import '../../../../core/images/remote_image.dart';
 import '../../../../core/widgets/design_system.dart';
 import '../../../../core/widgets/state_views.dart';
+import '../../../recipes/presentation/widgets/catalogue_standby.dart';
 import '../../models/collection.dart';
 import '../../providers/collection_provider.dart';
 
@@ -27,10 +28,10 @@ class CollectionListPage extends ConsumerWidget {
               ),
               Expanded(
                 child: ref.watch(collectionListProvider).when(
-                      loading: () => const _CollectionListSkeleton(),
-                      error: (_, __) => StateView.error(
-                        title: 'Не вдалося завантажити колекції',
-                        subtitle: 'Перевірте з’єднання та спробуйте ще раз.',
+                      loading: () => const CatalogueStandby.loading(
+                        placeholder: _CollectionListSkeleton(),
+                      ),
+                      error: (_, __) => CatalogueStandby.unavailable(
                         onRetry: () => ref.invalidate(collectionListProvider),
                       ),
                       data: (collections) => collections.isEmpty

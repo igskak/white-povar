@@ -11,6 +11,7 @@ import '../../../auth/providers/auth_provider.dart';
 import '../../../collections/models/collection.dart';
 import '../../../collections/providers/collection_provider.dart';
 import '../../../recipes/models/recipe.dart';
+import '../../../recipes/presentation/widgets/catalogue_standby.dart';
 import '../../../recipes/providers/recipe_provider.dart';
 import '../../../recipes/services/cooking_progress_store.dart';
 import '../../../search/providers/search_provider.dart';
@@ -268,15 +269,14 @@ class _MobileHome extends StatelessWidget {
             ),
           ];
         },
-        loading: () => const [SliverToBoxAdapter(child: _HomeSkeleton())],
-        error: (error, _) => [
-          SliverFillRemaining(
-            hasScrollBody: false,
-            child: StateView.error(
-              title: 'Не вдалося завантажити рецепти',
-              subtitle: 'Перевірте з’єднання та спробуйте ще раз.',
-              onRetry: onRefresh,
-            ),
+        loading: () => const [
+          SliverToBoxAdapter(
+            child: CatalogueStandby.loading(placeholder: _HomeSkeleton()),
+          ),
+        ],
+        error: (_, __) => [
+          SliverToBoxAdapter(
+            child: CatalogueStandby.unavailable(onRetry: onRefresh),
           ),
         ],
       );
@@ -332,12 +332,11 @@ class _DesktopHome extends StatelessWidget {
           child: RefreshIndicator(
             onRefresh: onRefresh,
             child: recipes.when(
-              loading: () => const _DesktopHomeSkeleton(),
-              error: (_, __) => StateView.error(
-                title: 'Не вдалося завантажити рецепти',
-                subtitle: 'Перевірте з’єднання та спробуйте ще раз.',
-                onRetry: onRefresh,
+              loading: () => const CatalogueStandby.loading(
+                placeholder: _DesktopHomeSkeleton(),
               ),
+              error: (_, __) =>
+                  CatalogueStandby.unavailable(onRetry: onRefresh),
               data: (items) {
                 if (items.isEmpty) {
                   return const StateView.empty(
